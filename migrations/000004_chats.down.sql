@@ -1,0 +1,7 @@
+DROP TABLE IF EXISTS chat_read_status CASCADE;
+DROP TABLE IF EXISTS messages CASCADE;
+DROP TABLE IF EXISTS chats CASCADE;
+
+DROP INDEX IF EXISTS idx_chats_buyer;
+DROP INDEX IF EXISTS idx_chats_seller;
+DROP INDEX IF EXISTS idx_messages_chat;

@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS category_attributes CASCADE;
+DROP TABLE IF EXISTS categories CASCADE;

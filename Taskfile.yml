@@ -1,0 +1,272 @@
+version: '3'
+
+# ============================================
+# ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ
+# ============================================
+vars:
+  PROJECT_NAME: avito-clone
+  DB_HOST: localhost
+  DB_PORT: 5432
+  DB_USER: postgres
+  DB_PASSWORD: postgres
+  DB_NAME: avito
+  DB_URL: postgres://{{.DB_USER}}:{{.DB_PASSWORD}}@{{.DB_HOST}}:{{.DB_PORT}}/{{.DB_NAME}}?sslmode=disable
+  
+  REDIS_HOST: localhost
+  REDIS_PORT: 6379
+  
+  MIGRATIONS_PATH: migrations
+  SEEDS_PATH: seeds
+  
+  GO_VERSION: 1.21
+
+# ============================================
+# ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ (dotenv)
+# ============================================
+env:
+  DATABASE_URL: '{{.DB_URL}}'
+  REDIS_URL: 'redis://{{.REDIS_HOST}}:{{.REDIS_PORT}}'
+
+# ============================================
+# ЗАДАЧИ ПО УМОЛЧАНИЮ
+# ============================================
+tasks:
+  default:
+    desc: Показать список всех задач
+    cmds:
+      - task --list
+  
+  # ============================================
+  # DOCKER ИНФРАСТРУКТУРА
+  # ============================================
+  docker:up:
+    desc: Поднять все сервисы (Postgres, Redis, MinIO)
+    cmds:
+      - docker compose up -d
+    sources:
+      - docker-compose.yml
+  
+  docker:down:
+    desc: Остановить все сервисы
+    cmds:
+      - docker compose down
+  
+  docker:restart:
+    desc: Перезапустить все сервисы
+    cmds:
+      - task: docker:down
+      - task: docker:up
+  
+  docker:logs:
+    desc: Показать логи всех сервисов
+    cmds:
+      - docker compose logs -f
+  
+  docker:ps:
+    desc: Показать статус контейнеров
+    cmds:
+      - docker compose ps
+  
+  # ============================================
+  # БАЗА ДАННЫХ
+  # ============================================
+  db:wait:
+    desc: Ждать готовности PostgreSQL
+    cmds:
+      - |
+        until pg_isready -h {{.DB_HOST}} -p {{.DB_PORT}} -U {{.DB_USER}}; do
+          echo "Ожидание PostgreSQL..."
+          sleep 1
+        done
+    silent: true
+  
+  db:shell:
+    desc: Открыть psql консоль
+    cmds:
+      - psql {{.DB_URL}}
+  
+  db:reset:
+    desc: Полностью сбросить базу данных (ОСТОРОЖНО!)
+    prompt: Это удалит все данные! Продолжить?
+    cmds:
+      - docker compose exec postgres psql -U postgres -c "DROP DATABASE IF EXISTS {{.DB_NAME}};"
+      - docker compose exec postgres psql -U postgres -c "CREATE DATABASE {{.DB_NAME}};"
+      - task: migrate:up
+      - task: seed
+  
+  # ============================================
+  # МИГРАЦИИ
+  # ============================================
+  migrate:up:
+    desc: Применить все миграции
+    cmds:
+      - migrate -path {{.MIGRATIONS_PATH}} -database "{{.DB_URL}}" up
+    sources:
+      - '{{.MIGRATIONS_PATH}}/*.sql'
+  
+  migrate:down:
+    desc: Откатить последнюю миграцию
+    cmds:
+      - migrate -path {{.MIGRATIONS_PATH}} -database "{{.DB_URL}}" down 1
+  
+  migrate:down:all:
+    desc: Откатить все миграции
+    prompt: Это удалит все таблицы! Продолжить?
+    cmds:
+      - migrate -path {{.MIGRATIONS_PATH}} -database "{{.DB_URL}}" down
+  
+  migrate:create:
+    desc: Создать новую миграцию (task migrate:create -- name=add_users_table)
+    cmds:
+      - migrate create -ext sql -dir {{.MIGRATIONS_PATH}} -seq {{.name}}
+    requires:
+      vars: [name]
+  
+  migrate:version:
+    desc: Показать версию миграций
+    cmds:
+      - migrate -path {{.MIGRATIONS_PATH}} -database "{{.DB_URL}}" version
+  
+  # ============================================
+  # СИДЫ (ТЕСТОВЫЕ ДАННЫЕ)
+  # ============================================
+  seed:
+    desc: Запустить генерацию тестовых данных (Go)
+    cmds:
+      - task: seed:go
+  
+  seed:go:
+    desc: Запустить Go CLI для генерации тестовых данных
+    deps: [migrate:up]
+    cmds:
+      - go run ./cmd/seed --users={{.users}} --listings={{.listings}} --db="{{.DB_URL}}"
+    vars:
+      users: '{{.users | default 20}}'
+      listings: '{{.listings | default 200}}'
+
+  # ============================================
+  # СБОРКА И ЗАПУСК
+  # ============================================
+  build:
+    desc: Собрать бинарник API
+    cmds:
+      - go build -o bin/api ./cmd/api
+    sources:
+      - ./cmd/api/**/*.go
+      - ./internal/**/*.go
+    generates:
+      - bin/api
+  
+  run:
+    desc: Запустить API сервер (с hot reload через air)
+    deps: [docker:up, migrate:up]
+    cmds:
+      - air
+    env:
+      ENV: development
+  
+  run:prod:
+    desc: Запустить API сервер в продакшен режиме
+    deps: [build]
+    cmds:
+      - ./bin/api
+    env:
+      ENV: production
+  
+  # ============================================
+  # ТЕСТЫ
+  # ============================================
+  test:
+    desc: Запустить все тесты
+    cmds:
+      - go test -v ./...
+  
+  test:cover:
+    desc: Запустить тесты с покрытием
+    cmds:
+      - go test -v -coverprofile=coverage.out ./...
+      - go tool cover -html=coverage.out -o coverage.html
+      - echo "📊 Отчёт о покрытии coverage.html"
+  
+  test:short:
+    desc: Запустить только быстрые тесты
+    cmds:
+      - go test -v -short ./...
+  
+  # ============================================
+  # КАЧЕСТВО КОДА
+  # ============================================
+  lint:
+    desc: Запустить линтеры (golangci-lint)
+    cmds:
+      - golangci-lint run ./...
+  
+  fmt:
+    desc: Форматировать код
+    cmds:
+      - go fmt ./...
+      - goimports -w .
+  
+  tidy:
+    desc: Очистить go.mod и go.sum
+    cmds:
+      - go mod tidy
+  
+  check:
+    desc: Проверить код (fmt + lint + test)
+    deps: [fmt, lint, test]
+  
+  # ============================================
+  # УТИЛИТЫ
+  # ============================================
+  deps:
+    desc: Установить все зависимости
+    cmds:
+      - go mod download
+      - go install github.com/cosmtrek/air@latest
+      - go install github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+      - go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+  
+  swagger:
+    desc: Сгенерировать Swagger документацию
+    cmds:
+      - swag init -g cmd/api/main.go -o docs
+  
+  clean:
+    desc: Очистить временные файлы
+    cmds:
+      - rm -rf bin/
+      - rm -f coverage.out coverage.html
+      - go clean -cache -testcache
+  
+  # ============================================
+  # ПОЛНЫЕ СЦЕНАРИИ
+  # ============================================
+  setup:
+    desc: Первоначальная настройка проекта
+    cmds:
+      - task: deps
+      - task: docker:up
+      - task: db:wait
+      - task: migrate:up
+      - task: seed
+      - echo "✅ Проект готов к работе!"
+  
+  dev:
+    desc: Запустить всё для разработки (DB + API с hot reload)
+    cmds:
+      - task: docker:up
+      - task: db:wait
+      - task: migrate:up
+      - task: run
+  
+  reset:
+    desc: Полный сброс и пересоздание (для разработки)
+    prompt: Это удалит все данные! Продолжить?
+    cmds:
+      - task: docker:down
+      - task: clean
+      - task: docker:up
+      - task: db:wait
+      - task: migrate:up
+      - task: seed

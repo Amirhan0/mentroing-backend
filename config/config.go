@@ -5,6 +5,11 @@ import (
 	"fmt"
 	"log"
 
+	httpserver "github.com/Amirhan0/mentoring-backend/internal/infrastructure/http/server"
+	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/logger"
+	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/otel"
+	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/postgres"
+	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/redis"
 	"github.com/joho/godotenv"
 	"github.com/kelseyhightower/envconfig"
 )
@@ -17,7 +22,12 @@ type App struct {
 
 // Config represents the complete application configuration.
 type Config struct {
-	App App
+	App      App
+	HTTP     httpserver.Config
+	Logger   logger.Config
+	OTEL     otel.Config
+	Postgres postgres.Config
+	Redis    redis.Config
 }
 
 // New loads the configuration from environment variables and .end file.

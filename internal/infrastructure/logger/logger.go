@@ -25,14 +25,14 @@ func Init(c Config) {
 	}
 	zerolog.SetGlobalLevel(level)
 	log.Logger = log.With().
-			Str("app_name", c.AppName).
-			Str("app_version", c.AppVersion).
-			Logger()
+		Str("app_name", c.AppName).
+		Str("app_version", c.AppVersion).
+		Logger()
 
 	if c.PrettyConsole {
 		log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr, TimeFormat: "15:04:05"})
 		log.Logger = log.With().Caller().Logger()
-	} 
+	}
 
 	log.Info().Msg("Logger initialized")
 }

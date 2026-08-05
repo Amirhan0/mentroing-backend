@@ -1,9 +1,8 @@
-package otel
+package middleware
 
 import (
 	"net/http"
 
-	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/http/router"
 	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/otel/tracer"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -14,7 +13,7 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.30.0"
 )
 
-func Middleware(next http.Handler) http.Handler {
+func OTelMiddleware(next http.Handler) http.Handler {
 	fn := func(w http.ResponseWriter, r *http.Request) {
 		// Извлекаем контекст из заголовков запроса
 		ctx := otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
@@ -24,18 +23,18 @@ func Middleware(next http.Handler) http.Handler {
 		defer span.End()
 
 		// Оборачиваем writer для захвата статуса ответа
-		ww := router.WriterWrapper(w)
+		ww := WriterWrapper(w)
 
 		// Вызываем следующий обработчик (или сам handler)
 		next.ServeHTTP(ww, r.WithContext(ctx))
 
-		span.SetName("http " + r.Method + " " + router.ExtractPath(ctx))
+		span.SetName("http " + r.Method + " " + ExtractPath(ctx))
 
 		// Записываем полезные атрибуты
 		span.SetAttributes(
 			semconv.HTTPResponseStatusCode(ww.Code()),
 			semconv.HTTPRequestMethodKey.String(r.Method),
-			semconv.HTTPRoute(router.ExtractPath(ctx)),
+			semconv.HTTPRoute(ExtractPath(ctx)),
 		)
 
 		// Помечаем span как ошибочный для 4xx и 5xx статусов

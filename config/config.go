@@ -6,6 +6,7 @@ import (
 	"log"
 
 	httpserver "github.com/Amirhan0/mentoring-backend/internal/infrastructure/http/server"
+	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/jwt"
 	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/logger"
 	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/otel"
 	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/postgres"
@@ -24,6 +25,7 @@ type App struct {
 type Config struct {
 	App      App
 	HTTP     httpserver.Config
+	JWT      jwt.Config
 	Logger   logger.Config
 	OTEL     otel.Config
 	Postgres postgres.Config

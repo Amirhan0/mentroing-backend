@@ -1,21 +1,21 @@
-package metrics
+package middleware
 
 import (
 	"net/http"
 	"time"
 
-	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/http/router"
+	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/metrics"
 )
 
-func NewMiddleware(metrics *HTTPServer) func(next http.Handler) http.Handler {
+func MetricsMiddleware(metrics *metrics.HTTPServer) func(next http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, r *http.Request) {
 			now := time.Now()
 
-			ww := router.WriterWrapper(w)
+			ww := WriterWrapper(w)
 			next.ServeHTTP(ww, r)
 
-			method := r.Method + " " + router.ExtractPath(r.Context())
+			method := r.Method + " " + ExtractPath(r.Context())
 
 			// Metrics
 			metrics.Duration(method, now)

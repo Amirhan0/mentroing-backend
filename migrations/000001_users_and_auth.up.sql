@@ -15,14 +15,14 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 -- ПОЛЬЗОВАТЕЛИ
 -- =============================================
 CREATE TABLE users (
-    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id            UUID PRIMARY KEY,
     phone         VARCHAR(20) UNIQUE,          -- основной способ входа
     email         VARCHAR(255) UNIQUE,
     password_hash VARCHAR(255) NOT NULL,       -- bcrypt / argon2
     name          VARCHAR(100) NOT NULL,
     avatar_url    TEXT,
     role          VARCHAR(20) NOT NULL DEFAULT 'user',  -- user, moderator, admin
-    is_verified   BOOLEAN NOT NULL DEFAULT false,       -- подтвердил телефон/email
+    verified      BOOLEAN NOT NULL DEFAULT false,       -- подтвердил телефон/email
     status        VARCHAR(20) NOT NULL DEFAULT 'active',-- active, banned, deleted
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -30,10 +30,12 @@ CREATE TABLE users (
 );
 
 -- Сессии / Refresh-токены (хранятся в БД для возможности отзыва)
-CREATE TABLE refresh_tokens (
-    id          BIGSERIAL PRIMARY KEY,
-    user_id     UUID NOT NULL REFERENCES users(id),
-    token_hash  VARCHAR(255) NOT NULL UNIQUE,  -- хеш, не сам токен!
+CREATE TABLE user_sessions (
+    id BIGSERIAL PRIMARY KEY,
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash  VARCHAR(255) NOT NULL UNIQUE,
+    user_agent  TEXT,
+    ip_hash     TEXT,
     expires_at  TIMESTAMPTZ NOT NULL,
     revoked     BOOLEAN NOT NULL DEFAULT false,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -52,5 +54,5 @@ CREATE TABLE verification_codes (
 
 -- Индексы
 CREATE INDEX idx_users_phone ON users(phone) WHERE deleted_at IS NULL;
-CREATE INDEX idx_refresh_tokens_user ON refresh_tokens(user_id);
-CREATE INDEX idx_refresh_tokens_hash ON refresh_tokens(token_hash);
+CREATE INDEX idx_user_sessions_user ON user_sessions(user_id);
+CREATE INDEX idx_user_sessions_hash ON user_sessions(token_hash);

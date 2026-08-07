@@ -1,11 +1,11 @@
-package router
+package middleware
 
 import "net/http"
 
 type Writer struct {
 	http.ResponseWriter
 	wroteCode bool
-	code int
+	code      int
 }
 
 func WriterWrapper(w http.ResponseWriter) *Writer {

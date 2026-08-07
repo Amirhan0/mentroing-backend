@@ -8,8 +8,10 @@ import (
 	"syscall"
 
 	"github.com/Amirhan0/mentoring-backend/config"
+	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/http/middleware"
 	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/http/router"
 	httpserver "github.com/Amirhan0/mentoring-backend/internal/infrastructure/http/server"
+	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/jwt"
 	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/metrics"
 	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/postgres"
 	"github.com/Amirhan0/mentoring-backend/internal/infrastructure/redis"
@@ -20,13 +22,15 @@ import (
 // Dependencies holds all the external components and controllers required by the application.
 type Dependencies struct {
 	// Adapters
-	Postgres      *postgres.Pool
-	Redis         *redis.Client
+	Postgres *postgres.Pool
+	Redis    *redis.Client
 
 	// Controllers
-	RouterHTTP    *chi.Mux
+	RouterHTTP *chi.Mux
 
-	Metrics *metrics.HTTPServer
+	Metrics    *metrics.HTTPServer
+	MW         *middleware.Middleware
+	JWTManager *jwt.Manager
 }
 
 // Run initializes and starts the application, handling its lifecycle.
@@ -44,15 +48,21 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 		return fmt.Errorf("redis.New: %w", err)
 	}
 
+	// ---------Metrics, JWT, Middlewares---------
+	deps.Metrics = metrics.NewHTTPServer()
+	deps.JWTManager = jwt.New(cfg.JWT)
+	deps.MW = middleware.New(deps.JWTManager, deps.Metrics)
 
 	// ---------Controllers---------
-	deps.RouterHTTP = router.New()
 
-	// ---------Metrics---------
-	deps.Metrics = metrics.NewHTTPServer()
+	deps.RouterHTTP = router.New(deps.MW)
 
 	// ---------Domains---------
-
+	authDomain, err := NewAuthDomain(deps, cfg)
+	if err != nil {
+		return fmt.Errorf("NewAuthDomain: %w", err)
+	}
+    _ = authDomain // это временно
 
 	// ---------Start http server---------
 	httpserver := httpserver.New(deps.RouterHTTP, cfg.HTTP)
@@ -64,7 +74,6 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 	<-sig // wait signal
 
 	log.Info().Msg("App got signal to stop")
-
 
 	// ---------Controllers close---------
 	httpserver.Close()
